@@ -244,6 +244,11 @@ a.drill-num:hover,a.drill-num:focus-visible{color:var(--purple);border-bottom-st
 .bk-t .id{font-family:Consolas,monospace;color:var(--muted);font-size:11.5px}
 .bk-t .late{color:var(--danger);font-weight:700;white-space:nowrap;margin-inline-start:auto}
 .bk-res{font-size:13px;line-height:1.9}
+.wk{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--border);border-inline-start:4px solid var(--blue);background:var(--blue-light);border-radius:var(--radius);padding:10px 12px;font-size:13px}
+.wk.on{border-inline-start-color:var(--ok);background:var(--ok-bg)}
+.wk .wk-t{flex:1;min-width:220px}
+.wk .wk-t b{display:block;color:var(--purple-dark)}
+.wk .wk-t span{font-size:12px;color:var(--muted)}
 .rm-body{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
 .rm-facts{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px}
 .rm-facts span{color:var(--muted)}
@@ -298,7 +303,7 @@ a.drill-num:hover,a.drill-num:focus-visible{color:var(--purple);border-bottom-st
     <div class="chips">
       <span class="conn live" id="connChip" title="مسجّل الدخول بحساب الجامعة"><span class="dot"></span><span id="connText" class="en"><?= userEmail ?></span></span>
       <span class="role-chip" id="roleChip" title="صلاحيتك · Your access level">—</span>
-      <span class="ver">الإصدار <span class="en" id="verLabel">v3.8</span></span>
+      <span class="ver">الإصدار <span class="en" id="verLabel">v3.9</span></span>
     </div>
   </div>
 </div>
@@ -543,11 +548,11 @@ a.drill-num:hover,a.drill-num:focus-visible{color:var(--purple);border-bottom-st
 
 <footer class="sru-footer sru-tech-bg-dark"><div class="in">
   <div class="sru-support"><b>For Support:</b> Dial <span class="star" aria-label="star">*</span> <span class="or">or</span> Send email to: <a href="mailto:servicedesk@sr.edu.sa">servicedesk@sr.edu.sa</a></div>
-  <div class="ftr-note">© جامعة سليمان الراجحي — الإدارة التنفيذية للاتصالات وتقنية المعلومات · نظام إدارة المهام <span class="en">v3.8</span></div>
+  <div class="ftr-note">© جامعة سليمان الراجحي — الإدارة التنفيذية للاتصالات وتقنية المعلومات · نظام إدارة المهام <span class="en">v3.9</span></div>
   <a class="sru-itoc" href="https://ictsru.github.io/ITOC/#forms" target="_blank" rel="noopener" title="ITOC — IT Operations Center"><img src="https://ictsru.github.io/brand/logos/itoc-logo.png" data-logo="itoc" alt="ITOC — IT Operations Center" onerror="(window.__logoFail&amp;&amp;__logoFail(this))||(this.dataset.fail=1)"></a>
 </div></footer>
 
-<div class="print-ver">نظام إدارة مهام تقنية المعلومات · <span class="en">v3.8</span> · ITOC — جامعة سليمان الراجحي</div>
+<div class="print-ver">نظام إدارة مهام تقنية المعلومات · <span class="en">v3.9</span> · ITOC — جامعة سليمان الراجحي</div>
 <div class="modal no-print" id="drill" hidden role="dialog" aria-modal="true" aria-labelledby="drillTitle">
   <div class="modal-box">
     <div class="modal-h">
@@ -591,6 +596,8 @@ a.drill-num:hover,a.drill-num:focus-visible{color:var(--purple);border-bottom-st
       <button type="button" class="icon-btn" id="bulkClose" title="إغلاق · Close (Esc)"><i data-lucide="x"></i></button>
     </div>
     <div class="modal-b rm-body" id="bulkBody">
+      <div class="wk" id="weekly"><i data-lucide="calendar-clock"></i><div class="wk-t"><b id="wkTitle">التذكير الأسبوعي التلقائي</b><span id="wkInfo">جارٍ التحميل…</span></div>
+        <button type="button" class="btn sm" id="wkToggle" disabled>—</button></div>
       <div class="bk-sum" id="bulkSum"></div>
       <div class="actions" style="font-size:12px"><button type="button" class="btn sec sm" id="bulkAll">تحديد الكل</button><button type="button" class="btn sec sm" id="bulkNone">إلغاء التحديد</button></div>
       <div class="bk-list" id="bulkList"><div class="empty">جارٍ التحميل…</div></div>
@@ -611,13 +618,13 @@ a.drill-num:hover,a.drill-num:focus-visible{color:var(--purple);border-bottom-st
 <?!= include('Logos') ?>
 <script>
 /* =====================================================================
-   IT Task List Management — v3.8  (runs inside the Apps Script Web App)
+   IT Task List Management — v3.9  (runs inside the Apps Script Web App)
    Access: @sr.edu.sa accounts on the AllowedUsers list (SRU Secure Access Kit v1.4).
    Look:   SRU Brand Kit, linked from https://ictsru.github.io/brand (tech background, brand bar, footer, logos).
    Data arrives with the page (BOOT); every change goes through google.script.run,
    and the server re-checks the signed-in account on every call.
    ===================================================================== */
-const CONFIG = { VERSION: 'v3.8' };
+const CONFIG = { VERSION: 'v3.9' };
 const BOOT = <?!= dataJson ?>;
 const ME = (BOOT && BOOT.me) || { email: '', name: '', role: 'user' };
 
@@ -1025,7 +1032,28 @@ async function sendRemind(){
 /* ---------- Bulk reminder for overdue tasks (v3.8, admins) ---------- */
 const bulk = { groups:[], picked:new Set() };
 function updateBulkCount(){ const n=state.tasks.filter(t=>isOverdue(t)&&t.AssignedTo).length; $('#bulkCount').textContent=n; $('#btnBulkRemind').disabled=!n; }
+function renderWeekly(w){
+  const on=!!(w&&w.on); $('#weekly').classList.toggle('on',on);
+  $('#wkTitle').textContent = on ? 'التذكير الأسبوعي التلقائي: مفعّل ✓' : 'التذكير الأسبوعي التلقائي: موقوف';
+  const parts=[ (w&&w.schedule)||'كل يوم أحد الساعة 9:00 صباحًا (توقيت الرياض)' ];
+  const d=x=>`<bdi dir="ltr">${esc(x)}</bdi>`;
+  parts[0]=esc(parts[0]);
+  if(on && w.byName) parts.push(`فعّله ${esc(w.byName)}${w.since?' في '+d(w.since):''}`);
+  if(w && w.lastRun) parts.push(`آخر تشغيل ${d(w.lastRun)} — أُرسلت ${w.lastSent||0} رسالة${w.lastSkipped?`، ولم تُرسل ${w.lastSkipped}`:''}`);
+  if(!on) parts.push('يرسل لكل مُسند إليه رسالة بمهامه المتأخرة، ثم يرسل لك ملخصًا');
+  $('#wkInfo').innerHTML=parts.join('<br>');
+  const b=$('#wkToggle'); b.disabled=false; b.dataset.on=on?'1':''; b.className='btn sm'+(on?' sec':''); b.textContent=on?'إيقاف':'تفعيل';
+}
+async function loadWeekly(){ try{ const r=await gsRun('apiGetWeeklyReminder'); renderWeekly(r.weekly); }catch(e){ $('#wkInfo').textContent=e.message; } }
+async function toggleWeekly(){
+  const b=$('#wkToggle'), on=!b.dataset.on;
+  if(!confirm(on?'تفعيل التذكير الأسبوعي التلقائي كل يوم أحد الساعة 9:00 صباحًا؟\nسيُرسل لكل مُسند إليه رسالة بمهامه المتأخرة، ويصلك ملخص.':'إيقاف التذكير الأسبوعي التلقائي؟')) return;
+  b.disabled=true; busy(true);
+  try{ const r=await gsRun('apiSetWeeklyReminder',on); renderWeekly(r.weekly); toast(on?'تم تفعيل التذكير الأسبوعي ✓':'تم إيقاف التذكير الأسبوعي'); }
+  catch(e){ toast(e.message,true); b.disabled=false; } finally{ busy(false); }
+}
 async function openBulk(){
+  $('#wkToggle').disabled=true; $('#wkInfo').textContent='جارٍ التحميل…'; loadWeekly();
   $('#bulkList').innerHTML='<div class="empty">جارٍ التحميل… · Loading…</div>'; $('#bulkRes').hidden=true; $('#bulkNotes').value=''; $('#bulkCc').checked=false;
   $('#bulkSend').disabled=true; $('#bulkSum').innerHTML='';
   $('#bulk').hidden=false; document.body.style.overflow='hidden'; icons();
@@ -1415,6 +1443,7 @@ function init(){
   $('#bulkAll').addEventListener('click',()=>{ bulk.picked=new Set(bulk.groups.filter(g=>g.email).map(g=>g.assignee)); renderBulk(); });
   $('#bulkNone').addEventListener('click',()=>{ bulk.picked=new Set(); renderBulk(); });
   $('#bulkSend').addEventListener('click',sendBulk);
+  $('#wkToggle').addEventListener('click',toggleWeekly);
   $('#remindNotes').addEventListener('input',e=>{ $('#remindLen').textContent=e.target.value.length; });
   $('#remindNotes').addEventListener('keydown',e=>{ if(e.key==='Enter' && (e.ctrlKey||e.metaKey)) sendRemind(); });
   $('#drill').addEventListener('click',e=>{ if(e.target.id==='drill') closeDrill(); });

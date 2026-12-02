@@ -1,6 +1,6 @@
 /**
  * =====================================================================
- *  IT Task List Management · إدارة مهام تقنية المعلومات — v3.8
+ *  IT Task List Management · إدارة مهام تقنية المعلومات — v3.9
  *  Sulaiman Al Rajhi University · ICTD · IT Operations Center (ITOC)
  *  Built on: SRU Secure Access Kit v1.4 · Look: SRU Brand Kit (linked from ictsru.github.io/brand)
  * ---------------------------------------------------------------------
@@ -20,7 +20,7 @@
 /* ▼▼▼ CONFIG — Secure Access Kit ▼▼▼ */
 const APP_NAME       = 'إدارة مهام تقنية المعلومات';
 const APP_NAME_EN    = 'IT Task List Management';
-const APP_VERSION    = '3.8';
+const APP_VERSION    = '3.9';
 const ALLOWED_DOMAIN = 'sr.edu.sa';
 const FAVICON_URL    = 'https://ictsru.github.io/ITOC/assets/itoc-logo.png';
 
@@ -252,7 +252,13 @@ function apiSendBulkReminder(opts) {
   opts = opts || {};
   const wanted = (opts.assignees || []).map(String);
   if (!wanted.length) throw new Error('اختر مستلمًا واحدًا على الأقل · Select at least one assignee');
-  const notes = String(opts.notes || '').trim().slice(0, REMINDER_NOTES_MAX);
+  return bulkSend_(me, wanted, opts.notes, !!opts.ccMe, '');
+}
+
+/** Shared core (button + weekly schedule). me = sender {email,name}; wanted = assignee names or null for all. */
+function bulkSend_(me, wanted, notesIn, ccMe, logTag) {
+  const notes = String(notesIn || '').trim().slice(0, REMINDER_NOTES_MAX);
+  const opts = { ccMe: ccMe };
   const appUrl = ScriptApp.getService().getUrl() || '';
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
@@ -263,7 +269,7 @@ function apiSendBulkReminder(opts) {
     const sent = [], skipped = [];
     let quotaLeft = 9999;
     try { quotaLeft = MailApp.getRemainingDailyQuota(); } catch (e) {}
-    g.groups.filter(function (x) { return wanted.indexOf(x.assignee) !== -1; }).forEach(function (grp) {
+    g.groups.filter(function (x) { return !wanted || wanted.indexOf(x.assignee) !== -1; }).forEach(function (grp) {
       if (!grp.email) { skipped.push({ assignee: grp.assignee, reason: 'لا يوجد بريد' }); return; }
       // tasks reminded in the last few minutes are left out (prevents double sends)
       const tasks = grp.tasks.filter(function (t) {
@@ -292,15 +298,85 @@ function apiSendBulkReminder(opts) {
         sh.getRange(idx, col('LastReminderAt')).setNumberFormat('@').setValue(now);
         sh.getRange(idx, col('LastReminderBy')).setValue(me.name || me.email);
         sh.getRange(idx, col('ReminderCount')).setValue(count);
-        appendTaskLog_(t.TaskID, me.name, 'تذكير جماعي بالمتأخرة إلى ' + grp.assignee + (notes ? ' — ملاحظات: ' + notes.replace(/\s+/g, ' ').slice(0, 200) : ''), me.email);
+        appendTaskLog_(t.TaskID, me.name, (logTag || 'تذكير جماعي بالمتأخرة') + ' إلى ' + grp.assignee + (notes ? ' — ملاحظات: ' + notes.replace(/\s+/g, ' ').slice(0, 200) : ''), me.email);
       });
-      audit_('sendBulkReminder', grp.assignee, 'to ' + grp.email + ' · ' + tasks.length + ' task(s): ' + tasks.map(function (t) { return t.TaskID; }).join(', ') + (mail.cc ? ' · cc ' + mail.cc : ''), me.email);
+      audit_(logTag ? 'weeklyReminder' : 'sendBulkReminder', grp.assignee, 'to ' + grp.email + ' · ' + tasks.length + ' task(s): ' + tasks.map(function (t) { return t.TaskID; }).join(', ') + (mail.cc ? ' · cc ' + mail.cc : ''), me.email);
       sent.push({ assignee: grp.assignee, email: grp.email, tasks: tasks.length });
     });
-    return { ok: true, sent: sent, skipped: skipped };
+    return { ok: true, sent: sent, skipped: skipped, noAssignee: g.noAssignee.length };
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ============ Weekly automatic overdue reminder (v3.9) ============ */
+const WEEKLY_HANDLER = 'sendWeeklyOverdueReminder';
+const WEEKLY_PROP    = 'WEEKLY_REMINDER';          // JSON {by, byName, since, lastRun, lastSent, lastSkipped}
+const WEEKLY_HOUR    = 9;                          // 09:00 Asia/Riyadh (Google runs it within that hour)
+const WEEKLY_NOTE    = 'تذكير أسبوعي تلقائي من نظام إدارة المهام — نرجو تحديث حالة المهام المتأخرة ونسبة إنجازها.';
+
+function weeklyState_() {
+  let st = {};
+  try { st = JSON.parse(PropertiesService.getScriptProperties().getProperty(WEEKLY_PROP) || '{}'); } catch (e) {}
+  st.on = ScriptApp.getProjectTriggers().some(function (tr) { return tr.getHandlerFunction() === WEEKLY_HANDLER; });
+  st.schedule = 'كل يوم أحد الساعة 9:00 صباحًا (توقيت الرياض)';
+  return st;
+}
+function saveWeekly_(st) {
+  const keep = { by: st.by || '', byName: st.byName || '', since: st.since || '', lastRun: st.lastRun || '', lastSent: st.lastSent || 0, lastSkipped: st.lastSkipped || 0 };
+  PropertiesService.getScriptProperties().setProperty(WEEKLY_PROP, JSON.stringify(keep));
+}
+
+function apiGetWeeklyReminder() {
+  requireRole_('admin');
+  return { ok: true, weekly: weeklyState_() };
+}
+
+/** on = true → Sunday 09:00 trigger (replaces any existing); false → removed. */
+function apiSetWeeklyReminder(on) {
+  const me = requireRole_('admin');
+  ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === WEEKLY_HANDLER) ScriptApp.deleteTrigger(tr); });
+  const st = weeklyState_();
+  if (on) {
+    ScriptApp.newTrigger(WEEKLY_HANDLER).timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(WEEKLY_HOUR).inTimezone(TIMEZONE).create();
+    st.by = me.email; st.byName = me.name; st.since = stamp_();
+  }
+  saveWeekly_(st);
+  audit_(on ? 'weeklyReminderOn' : 'weeklyReminderOff', 'weekly', on ? 'Sunday ' + WEEKLY_HOUR + ':00 ' + TIMEZONE : '', me.email);
+  return { ok: true, weekly: weeklyState_() };
+}
+
+/** Run by the Sunday trigger (no signed-in user): reminds every assignee with an e-mail, then e-mails a summary to the admin who switched it on. */
+function sendWeeklyOverdueReminder() {
+  const st = weeklyState_();
+  const ownerEmail = String(st.by || OWNER_EMAILS[0] || '').toLowerCase();
+  const me = whoAmI_(ownerEmail);
+  const r = bulkSend_(me, null, WEEKLY_NOTE, false, 'تذكير أسبوعي تلقائي بالمتأخرة');
+  st.lastRun = stamp_(); st.lastSent = r.sent.length; st.lastSkipped = r.skipped.length;
+  saveWeekly_(st);
+  try {
+    if (ownerEmail) MailApp.sendEmail({
+      to: ownerEmail, name: REMINDER_SENDER_NAME,
+      subject: 'ملخص التذكير الأسبوعي بالمتأخرة · Weekly reminder summary — ' + st.lastRun.slice(0, 10),
+      htmlBody: weeklySummaryHtml_(r)
+    });
+  } catch (e) { console.warn('weekly summary mail failed: ' + e); }
+  return r;
+}
+
+function weeklySummaryHtml_(r) {
+  const li = function (x) { return '<li>' + x + '</li>'; };
+  const appUrl = ScriptApp.getService().getUrl() || '';
+  return '<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;max-width:620px;border:1px solid #e4dcef;border-top:4px solid #501e8c;border-radius:6px;padding:16px 18px">' +
+    '<h3 style="margin:0 0 10px;color:#3a1464">ملخص التذكير الأسبوعي بالمهام المتأخرة</h3>' +
+    (r.sent.length ? '<p style="margin:0 0 4px"><b style="color:#1a7f4b">أُرسلت ' + r.sent.length + ' رسالة:</b></p><ul style="margin:0 0 10px">' +
+      r.sent.map(function (x) { return li(esc_(x.assignee) + ' — ' + x.tasks + ' مهمة'); }).join('') + '</ul>'
+      : '<p style="margin:0 0 10px">لا توجد مهام متأخرة تحتاج تذكيرًا هذا الأسبوع ✓</p>') +
+    (r.skipped.length ? '<p style="margin:0 0 4px"><b style="color:#a86400">لم تُرسل ' + r.skipped.length + ':</b></p><ul style="margin:0 0 10px">' +
+      r.skipped.map(function (x) { return li(esc_(x.assignee) + ' — ' + esc_(x.reason)); }).join('') + '</ul>' : '') +
+    (r.noAssignee ? '<p style="margin:0 0 10px;color:#6b5a80">' + r.noAssignee + ' مهمة متأخرة بلا مُسند إليه — تحتاج إسنادًا.</p>' : '') +
+    (appUrl ? '<p style="margin:12px 0 0"><a href="' + appUrl + '" style="background:#501e8c;color:#fff;text-decoration:none;padding:8px 14px;border-radius:4px;display:inline-block">فتح نظام إدارة المهام</a></p>' : '') +
+    '<p style="margin:12px 0 0;font-size:11px;color:#6b5a80">لإيقاف التذكير الأسبوعي: قائمة المهام ← «تذكير جماعي للمتأخرة» ← إيقاف.</p></div>';
 }
 
 function bulkReminderHtml_(name, tasks, me, notes, appUrl) {

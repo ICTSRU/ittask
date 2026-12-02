@@ -2,6 +2,16 @@
 
 All notable changes to this project are recorded here. Versions use one digit after the decimal point (… v1.8, v1.9, v2.0).
 
+## [v3.9] — 2026-12-02
+### Added
+- **Weekly automatic overdue reminder — every Sunday at 09:00 (Asia/Riyadh).** Same e-mail as the bulk reminder: one message per assignee with all of his/her overdue tasks and the note «تذكير أسبوعي تلقائي». Replies go to the admin who switched it on.
+- After each run, a **summary e-mail** to that admin: who received how many tasks, who was skipped and why, and how many overdue tasks have no assignee.
+- On/off control (admins only) at the top of the «تذكير جماعي للمتأخرة» window, with who switched it on, since when, and the last run with sent/skipped counts.
+- Server: `apiGetWeeklyReminder`, `apiSetWeeklyReminder` (admins only), trigger `sendWeeklyOverdueReminder` (time-based, `onWeekDay(SUNDAY).atHour(9)`, Google runs it within that hour). Switching on twice keeps a single trigger; other triggers (daily digest) are untouched. State kept in Script Properties.
+- Per task: counters + update-log line «تذكير أسبوعي تلقائي بالمتأخرة إلى …»; `Audit`: `weeklyReminderOn/Off` and one `weeklyReminder` entry per recipient.
+### Changed
+- The manual bulk reminder and the weekly run share one sending routine (same skips: no e-mail, reminded in the last 5 minutes, no assignee; daily e-mail quota respected).
+
 ## [v3.8] — 2026-12-02
 ### Added
 - **«تذكير جماعي للمتأخرة» · Bulk overdue reminder** (task list toolbar, admins only, with the number of overdue assigned tasks). One e-mail per assignee listing **all** of his/her overdue tasks (ID, task, due date, days late, priority, progress).
