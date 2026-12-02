@@ -1,6 +1,6 @@
 /**
  * =====================================================================
- *  IT Task List Management · إدارة مهام تقنية المعلومات — v3.9
+ *  IT Task List Management · إدارة مهام تقنية المعلومات — v4.0
  *  Sulaiman Al Rajhi University · ICTD · IT Operations Center (ITOC)
  *  Built on: SRU Secure Access Kit v1.4 · Look: SRU Brand Kit (linked from ictsru.github.io/brand)
  * ---------------------------------------------------------------------
@@ -20,7 +20,7 @@
 /* ▼▼▼ CONFIG — Secure Access Kit ▼▼▼ */
 const APP_NAME       = 'إدارة مهام تقنية المعلومات';
 const APP_NAME_EN    = 'IT Task List Management';
-const APP_VERSION    = '3.9';
+const APP_VERSION    = '4.0';
 const ALLOWED_DOMAIN = 'sr.edu.sa';
 const FAVICON_URL    = 'https://ictsru.github.io/ITOC/assets/itoc-logo.png';
 
@@ -715,6 +715,15 @@ function saveTask_(t, me) {
     audit_('createTask', t.TaskID, t.Title, me.email);
   } else {
     const existing = sh.getRange(rowIdx, 1, 1, TASK_HEADERS.length).getValues()[0];
+    // v4.0: only admins may change the due date of an existing task
+    const di = TASK_HEADERS.indexOf('DueDate');
+    const oldDue = existing[di] instanceof Date ? Utilities.formatDate(existing[di], TIMEZONE, 'yyyy-MM-dd') : String(existing[di] || '').trim();
+    const newDue = t.hasOwnProperty('DueDate') ? String(t.DueDate || '').trim() : oldDue;
+    if (newDue !== oldDue) {
+      if (me.role !== 'admin') throw new Error('تغيير تاريخ الاستحقاق متاح لصلاحية «تحكم كامل» فقط · Only admins can change the due date');
+      if (!newDue) throw new Error('تاريخ الاستحقاق مطلوب · Due date is required');
+      audit_('changeDueDate', t.TaskID, (oldDue || '—') + ' → ' + newDue, me.email);
+    }
     const merged = TASK_HEADERS.map(function (h, i) {
       if (h === 'CreatedAt' || h === 'CreatedBy') return existing[i] || clean_(t[h]);
       if (h === 'LastReminderAt' || h === 'LastReminderBy' || h === 'ReminderCount') return existing[i];   // only apiSendReminder writes these

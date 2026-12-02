@@ -2,6 +2,12 @@
 
 All notable changes to this project are recorded here. Versions use one digit after the decimal point (… v1.8, v1.9, v2.0).
 
+## [v4.0] — 2026-12-02
+### Changed
+- **Only admins («تحكم كامل») can change the due date of an existing task.** The server refuses a different due date from editors with «تغيير تاريخ الاستحقاق متاح لصلاحية «تحكم كامل» فقط»; in the form the field is locked for editors with the note «تغيير الاستحقاق للمسؤول فقط». Editors still set the due date when **creating** a task (required field). The due date can never be blanked.
+### Added
+- A due-date change adds «تاريخ الاستحقاق: old ← new» to the task's update log and a `changeDueDate` entry (old → new, who) to `Audit`.
+
 ## [v3.9] — 2026-12-02
 ### Added
 - **Weekly automatic overdue reminder — every Sunday at 09:00 (Asia/Riyadh).** Same e-mail as the bulk reminder: one message per assignee with all of his/her overdue tasks and the note «تذكير أسبوعي تلقائي». Replies go to the admin who switched it on.

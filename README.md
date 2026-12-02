@@ -1,4 +1,4 @@
-# إدارة مهام تقنية المعلومات · IT Task List Management — v3.9
+# إدارة مهام تقنية المعلومات · IT Task List Management — v4.0
 
 **Register, assign, track, and review departmental tasks** — Sulaiman Al Rajhi University · ICTD · IT Operations Center (ITOC)
 
@@ -108,7 +108,7 @@ Task list ▸ «تذكير جماعي للمتأخرة» ▸ **تفعيل** (adm
 | Level (`role`) | Arabic | Can do |
 |---|---|---|
 | `admin` | تحكم كامل | Everything: add/edit/delete tasks and attachments, Team, permissions panel |
-| `editor` | إضافة وتعديل | Add/edit tasks, upload attachments, delete own uploads |
+| `editor` | إضافة وتعديل | Add/edit tasks (due date only when creating — changing it later is admin-only, v4.0), upload attachments, delete own uploads, send reminders |
 | `viewer` | اطلاع فقط | View all pages and tasks (read-only), download attachments, export |
 
 - The panel is visible to admins only; every server call checks the level again.

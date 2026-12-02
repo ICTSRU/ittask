@@ -303,7 +303,7 @@ a.drill-num:hover,a.drill-num:focus-visible{color:var(--purple);border-bottom-st
     <div class="chips">
       <span class="conn live" id="connChip" title="مسجّل الدخول بحساب الجامعة"><span class="dot"></span><span id="connText" class="en"><?= userEmail ?></span></span>
       <span class="role-chip" id="roleChip" title="صلاحيتك · Your access level">—</span>
-      <span class="ver">الإصدار <span class="en" id="verLabel">v3.9</span></span>
+      <span class="ver">الإصدار <span class="en" id="verLabel">v4.0</span></span>
     </div>
   </div>
 </div>
@@ -410,7 +410,7 @@ a.drill-num:hover,a.drill-num:focus-visible{color:var(--purple);border-bottom-st
           <label class="f"><span class="lh">المُسند إليه <span class="req">*</span><span class="lbl-en">Assigned To</span></span><select name="AssignedTo" required></select></label>
           <label class="f"><span class="lh">أُسندت بواسطة <span class="lbl-en">Assigned By</span></span><select name="AssignedBy"></select></label>
           <label class="f"><span class="lh">تاريخ البدء <span class="lbl-en">Start Date</span></span><input type="date" name="StartDate"></label>
-          <label class="f"><span class="lh">تاريخ الاستحقاق <span class="req">*</span><span class="lbl-en">Due Date</span></span><input type="date" name="DueDate" required></label>
+          <label class="f"><span class="lh">تاريخ الاستحقاق <span class="req">*</span><span class="lbl-en">Due Date</span></span><input type="date" name="DueDate" required><span class="muted" id="dueLockNote" style="font-size:11px;display:none"><i data-lucide="lock" style="width:11px;height:11px"></i> تغيير الاستحقاق للمسؤول فقط · Admins only</span></label>
         </div>
       </div>
 
@@ -548,11 +548,11 @@ a.drill-num:hover,a.drill-num:focus-visible{color:var(--purple);border-bottom-st
 
 <footer class="sru-footer sru-tech-bg-dark"><div class="in">
   <div class="sru-support"><b>For Support:</b> Dial <span class="star" aria-label="star">*</span> <span class="or">or</span> Send email to: <a href="mailto:servicedesk@sr.edu.sa">servicedesk@sr.edu.sa</a></div>
-  <div class="ftr-note">© جامعة سليمان الراجحي — الإدارة التنفيذية للاتصالات وتقنية المعلومات · نظام إدارة المهام <span class="en">v3.9</span></div>
+  <div class="ftr-note">© جامعة سليمان الراجحي — الإدارة التنفيذية للاتصالات وتقنية المعلومات · نظام إدارة المهام <span class="en">v4.0</span></div>
   <a class="sru-itoc" href="https://ictsru.github.io/ITOC/#forms" target="_blank" rel="noopener" title="ITOC — IT Operations Center"><img src="https://ictsru.github.io/brand/logos/itoc-logo.png" data-logo="itoc" alt="ITOC — IT Operations Center" onerror="(window.__logoFail&amp;&amp;__logoFail(this))||(this.dataset.fail=1)"></a>
 </div></footer>
 
-<div class="print-ver">نظام إدارة مهام تقنية المعلومات · <span class="en">v3.9</span> · ITOC — جامعة سليمان الراجحي</div>
+<div class="print-ver">نظام إدارة مهام تقنية المعلومات · <span class="en">v4.0</span> · ITOC — جامعة سليمان الراجحي</div>
 <div class="modal no-print" id="drill" hidden role="dialog" aria-modal="true" aria-labelledby="drillTitle">
   <div class="modal-box">
     <div class="modal-h">
@@ -618,13 +618,13 @@ a.drill-num:hover,a.drill-num:focus-visible{color:var(--purple);border-bottom-st
 <?!= include('Logos') ?>
 <script>
 /* =====================================================================
-   IT Task List Management — v3.9  (runs inside the Apps Script Web App)
+   IT Task List Management — v4.0  (runs inside the Apps Script Web App)
    Access: @sr.edu.sa accounts on the AllowedUsers list (SRU Secure Access Kit v1.4).
    Look:   SRU Brand Kit, linked from https://ictsru.github.io/brand (tech background, brand bar, footer, logos).
    Data arrives with the page (BOOT); every change goes through google.script.run,
    and the server re-checks the signed-in account on every call.
    ===================================================================== */
-const CONFIG = { VERSION: 'v3.9' };
+const CONFIG = { VERSION: 'v4.0' };
 const BOOT = <?!= dataJson ?>;
 const ME = (BOOT && BOOT.me) || { email: '', name: '', role: 'user' };
 
@@ -1098,6 +1098,7 @@ async function sendBulk(){
 /* ---------- Register / edit form ---------- */
 function newForm(){
   const f=$('#taskForm'); f.reset();
+  f.DueDate.disabled=false; $('#dueLockNote').style.display='none';     // creating a task: due date can be set by anyone who can add
   $('#btnRemind').style.display='none';
   f.TaskID.value=''; f.Status.value='new'; f.Priority.value='medium'; f.Source.value='directive';
   f.StartDate.value=todayISO(); f.Progress.value=0; $('#progOut').textContent='0%';
@@ -1124,6 +1125,10 @@ function editTask(id){
   state.pending=[]; renderAttachments();
   const ro = ME.role==='viewer';
   $$('#taskForm input, #taskForm select, #taskForm textarea').forEach(el=>{ if(el.id!=='attInput') el.disabled=ro; });
+  // v4.0: due date of an existing task — admins only (the server checks again)
+  const dueLocked = ME.role!=='admin';
+  f.DueDate.disabled = ro || dueLocked;
+  $('#dueLockNote').style.display = (!ro && dueLocked) ? '' : 'none';
   if(ro) $('#regTitle').innerHTML=`عرض المهمة <span class="en" style="font-size:14px;color:var(--muted)">${esc(t.TaskID)}</span><small class="en">View Task (read-only)</small>`;
   go('register');
 }
@@ -1147,6 +1152,7 @@ async function saveTask(e){
   if(!prev) auto.push('تم إنشاء المهمة · Created');
   else{
     if(prev.Status!==t.Status) auto.push(`الحالة: ${lbl(STATUS,prev.Status)} ← ${lbl(STATUS,t.Status)}`);
+    if((prev.DueDate||'')!==(t.DueDate||'')) auto.push(`تاريخ الاستحقاق: ${prev.DueDate||'—'} ← ${t.DueDate||'—'}`);
     if(prev.AssignedTo!==t.AssignedTo) auto.push(`إعادة إسناد إلى ${t.AssignedTo}`);
     if((prev.ReviewResult||'')!==(t.ReviewResult||'') && t.ReviewResult) auto.push(`المراجعة: ${lbl(REVIEW,t.ReviewResult)}`);
   }
