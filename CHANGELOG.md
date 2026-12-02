@@ -2,6 +2,13 @@
 
 All notable changes to this project are recorded here. Versions use one digit after the decimal point (… v1.8, v1.9, v2.0).
 
+## [v3.8] — 2026-12-02
+### Added
+- **«تذكير جماعي للمتأخرة» · Bulk overdue reminder** (task list toolbar, admins only, with the number of overdue assigned tasks). One e-mail per assignee listing **all** of his/her overdue tasks (ID, task, due date, days late, priority, progress).
+- Preview window before sending: summary (overdue tasks, assignees, without e-mail, overdue without assignee), one block per assignee with a checkbox and the task list, «تحديد الكل / إلغاء التحديد», notes for all messages (≤ 1,000 chars), CC me, and a confirmation. After sending: who received how many tasks, and who was skipped and why.
+- Server calls `apiPreviewBulkReminder`, `apiSendBulkReminder` (admins only). People without an e-mail are skipped; tasks reminded in the last 5 minutes are left out; one failed recipient does not stop the others; the Google daily e-mail quota is checked.
+- Per task: `LastReminderAt` / `LastReminderBy` / `ReminderCount` updated and a line «تذكير جماعي بالمتأخرة إلى …» added to the update log. `Audit`: one `sendBulkReminder` entry per recipient with the task IDs.
+
 ## [v3.7] — 2026-12-02
 ### Added
 - **Reminder e-mail to the assignee, per task.** 🔔 button on every open task with an assignee (task list row and task form). It opens a window showing the recipient (name + e-mail), due date / days late, status, priority and progress, with an optional **notes** box (up to 1,000 characters) that is added to the e-mail, and a «إرسال نسخة إليّ · CC me» option.

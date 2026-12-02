@@ -228,6 +228,22 @@ a.drill-num:hover,a.drill-num:focus-visible{color:var(--purple);border-bottom-st
 .icon-btn.bell:hover{background:var(--blue-light)}
 .icon-btn .rc{font-size:10px;font-weight:800;margin-inline-start:1px;line-height:1}
 #remind .modal-box{max-width:560px}
+#bulk .modal-box{max-width:820px}
+.bk-sum{display:flex;gap:10px;flex-wrap:wrap;font-size:13px}
+.bk-sum b{color:var(--danger)}
+.bk-list{display:flex;flex-direction:column;gap:8px}
+.bk-g{border:1px solid var(--border);border-radius:var(--radius);background:#fff}
+.bk-g.off{opacity:.55}
+.bk-h{display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer;flex-wrap:wrap}
+.bk-h input{width:auto;accent-color:var(--purple);transform:scale(1.15)}
+.bk-h .nm{font-weight:800;color:var(--purple-dark)}
+.bk-h .em{font-size:12px;color:var(--muted)}
+.bk-h .cnt{margin-inline-start:auto}
+.bk-t{margin:0;padding:0 12px 8px;list-style:none;font-size:12.5px;display:grid;gap:3px}
+.bk-t li{display:flex;gap:8px;align-items:baseline}
+.bk-t .id{font-family:Consolas,monospace;color:var(--muted);font-size:11.5px}
+.bk-t .late{color:var(--danger);font-weight:700;white-space:nowrap;margin-inline-start:auto}
+.bk-res{font-size:13px;line-height:1.9}
 .rm-body{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
 .rm-facts{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px}
 .rm-facts span{color:var(--muted)}
@@ -282,7 +298,7 @@ a.drill-num:hover,a.drill-num:focus-visible{color:var(--purple);border-bottom-st
     <div class="chips">
       <span class="conn live" id="connChip" title="مسجّل الدخول بحساب الجامعة"><span class="dot"></span><span id="connText" class="en"><?= userEmail ?></span></span>
       <span class="role-chip" id="roleChip" title="صلاحيتك · Your access level">—</span>
-      <span class="ver">الإصدار <span class="en" id="verLabel">v3.7</span></span>
+      <span class="ver">الإصدار <span class="en" id="verLabel">v3.8</span></span>
     </div>
   </div>
 </div>
@@ -333,6 +349,7 @@ a.drill-num:hover,a.drill-num:focus-visible{color:var(--purple);border-bottom-st
           <button data-mode="table" class="on"><i data-lucide="table"></i>جدول</button>
           <button data-mode="board"><i data-lucide="kanban"></i>لوحة</button>
         </div>
+        <button class="btn sec need-admin" id="btnBulkRemind" title="رسالة واحدة لكل مُسند إليه تجمع مهامه المتأخرة"><i data-lucide="bell-ring"></i>تذكير جماعي للمتأخرة <span class="chip p-high" id="bulkCount">0</span></button>
         <button class="btn sec" id="btnExportCsv"><i data-lucide="download"></i>تصدير Excel/CSV</button>
         <button class="btn need-editor" data-goto="register" data-new="1"><i data-lucide="plus"></i>مهمة جديدة</button>
       </div>
@@ -526,11 +543,11 @@ a.drill-num:hover,a.drill-num:focus-visible{color:var(--purple);border-bottom-st
 
 <footer class="sru-footer sru-tech-bg-dark"><div class="in">
   <div class="sru-support"><b>For Support:</b> Dial <span class="star" aria-label="star">*</span> <span class="or">or</span> Send email to: <a href="mailto:servicedesk@sr.edu.sa">servicedesk@sr.edu.sa</a></div>
-  <div class="ftr-note">© جامعة سليمان الراجحي — الإدارة التنفيذية للاتصالات وتقنية المعلومات · نظام إدارة المهام <span class="en">v3.7</span></div>
+  <div class="ftr-note">© جامعة سليمان الراجحي — الإدارة التنفيذية للاتصالات وتقنية المعلومات · نظام إدارة المهام <span class="en">v3.8</span></div>
   <a class="sru-itoc" href="https://ictsru.github.io/ITOC/#forms" target="_blank" rel="noopener" title="ITOC — IT Operations Center"><img src="https://ictsru.github.io/brand/logos/itoc-logo.png" data-logo="itoc" alt="ITOC — IT Operations Center" onerror="(window.__logoFail&amp;&amp;__logoFail(this))||(this.dataset.fail=1)"></a>
 </div></footer>
 
-<div class="print-ver">نظام إدارة مهام تقنية المعلومات · <span class="en">v3.7</span> · ITOC — جامعة سليمان الراجحي</div>
+<div class="print-ver">نظام إدارة مهام تقنية المعلومات · <span class="en">v3.8</span> · ITOC — جامعة سليمان الراجحي</div>
 <div class="modal no-print" id="drill" hidden role="dialog" aria-modal="true" aria-labelledby="drillTitle">
   <div class="modal-box">
     <div class="modal-h">
@@ -567,19 +584,40 @@ a.drill-num:hover,a.drill-num:focus-visible{color:var(--purple);border-bottom-st
     </div>
   </div>
 </div>
+<div class="modal no-print" id="bulk" hidden role="dialog" aria-modal="true" aria-labelledby="bulkTitle">
+  <div class="modal-box">
+    <div class="modal-h">
+      <h3 id="bulkTitle">تذكير جماعي للمهام المتأخرة · <span class="en">Bulk overdue reminder</span><small>رسالة واحدة لكل مُسند إليه تجمع كل مهامه المتأخرة</small></h3>
+      <button type="button" class="icon-btn" id="bulkClose" title="إغلاق · Close (Esc)"><i data-lucide="x"></i></button>
+    </div>
+    <div class="modal-b rm-body" id="bulkBody">
+      <div class="bk-sum" id="bulkSum"></div>
+      <div class="actions" style="font-size:12px"><button type="button" class="btn sec sm" id="bulkAll">تحديد الكل</button><button type="button" class="btn sec sm" id="bulkNone">إلغاء التحديد</button></div>
+      <div class="bk-list" id="bulkList"><div class="empty">جارٍ التحميل…</div></div>
+      <label class="f"><span class="lh">ملاحظات تُضاف إلى كل الرسائل (اختياري) <span class="lbl-en">Notes (optional)</span></span>
+        <textarea id="bulkNotes" maxlength="1000" placeholder="مثال: نرجو تحديث الحالات قبل نهاية الأسبوع لإعداد التقرير الأسبوعي." style="min-height:80px"></textarea></label>
+      <label class="rm-cc"><input type="checkbox" id="bulkCc"> إرسال نسخة من كل رسالة إليّ · <span class="en">CC me</span></label>
+      <div class="bk-res" id="bulkRes" hidden></div>
+    </div>
+    <div class="modal-f">
+      <span class="muted" style="font-size:12px" id="bulkFoot">—</span>
+      <div class="actions"><button type="button" class="btn sec sm" id="bulkCancel">إغلاق</button><button type="button" class="btn sm" id="bulkSend"><i data-lucide="send"></i><span id="bulkSendLbl">إرسال</span></button></div>
+    </div>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 <div class="loading" id="loading">جارٍ التحميل… · Loading…</div>
 
 <?!= include('Logos') ?>
 <script>
 /* =====================================================================
-   IT Task List Management — v3.7  (runs inside the Apps Script Web App)
+   IT Task List Management — v3.8  (runs inside the Apps Script Web App)
    Access: @sr.edu.sa accounts on the AllowedUsers list (SRU Secure Access Kit v1.4).
    Look:   SRU Brand Kit, linked from https://ictsru.github.io/brand (tech background, brand bar, footer, logos).
    Data arrives with the page (BOOT); every change goes through google.script.run,
    and the server re-checks the signed-in account on every call.
    ===================================================================== */
-const CONFIG = { VERSION: 'v3.7' };
+const CONFIG = { VERSION: 'v3.8' };
 const BOOT = <?!= dataJson ?>;
 const ME = (BOOT && BOOT.me) || { email: '', name: '', role: 'user' };
 
@@ -984,6 +1022,51 @@ async function sendRemind(){
   finally{ busy(false); }
 }
 
+/* ---------- Bulk reminder for overdue tasks (v3.8, admins) ---------- */
+const bulk = { groups:[], picked:new Set() };
+function updateBulkCount(){ const n=state.tasks.filter(t=>isOverdue(t)&&t.AssignedTo).length; $('#bulkCount').textContent=n; $('#btnBulkRemind').disabled=!n; }
+async function openBulk(){
+  $('#bulkList').innerHTML='<div class="empty">جارٍ التحميل… · Loading…</div>'; $('#bulkRes').hidden=true; $('#bulkNotes').value=''; $('#bulkCc').checked=false;
+  $('#bulkSend').disabled=true; $('#bulkSum').innerHTML='';
+  $('#bulk').hidden=false; document.body.style.overflow='hidden'; icons();
+  try{
+    const r=await gsRun('apiPreviewBulkReminder');
+    bulk.groups=r.groups||[]; bulk.picked=new Set(bulk.groups.filter(g=>g.email).map(g=>g.assignee));
+    const tasks=bulk.groups.reduce((s,g)=>s+g.tasks.length,0), noMail=bulk.groups.filter(g=>!g.email).length;
+    $('#bulkSum').innerHTML=`<span>المهام المتأخرة: <b>${tasks}</b></span><span>المُسند إليهم: <b>${bulk.groups.length}</b></span>${noMail?`<span>بدون بريد: <b>${noMail}</b></span>`:''}${(r.noAssignee||[]).length?`<span class="muted">${r.noAssignee.length} مهمة متأخرة بلا مُسند إليه لن تُرسل</span>`:''}`;
+    renderBulk();
+  }catch(e){ $('#bulkList').innerHTML=`<div class="empty">${esc(e.message)}</div>`; }
+}
+function renderBulk(){
+  if(!bulk.groups.length){ $('#bulkList').innerHTML='<div class="empty">لا توجد مهام متأخرة مسندة ✓ · No overdue tasks</div>'; $('#bulkSend').disabled=true; $('#bulkFoot').textContent='—'; return; }
+  $('#bulkList').innerHTML=bulk.groups.map((g,i)=>{ const on=bulk.picked.has(g.assignee);
+    return `<div class="bk-g ${on?'':'off'}"><label class="bk-h"><input type="checkbox" data-bk="${i}" ${on?'checked':''} ${g.email?'':'disabled'}>
+      <span class="nm">${esc(g.assignee)}</span><span class="em">${g.email?`<span class="en">${esc(g.email)}</span>`:'<span class="overdue">لا يوجد بريد — أضفه في «فريق العمل»</span>'}</span>
+      <span class="chip p-high cnt">${g.tasks.length} ${g.tasks.length===1?'مهمة':'مهام'}</span></label>
+      <ul class="bk-t">${g.tasks.map(t=>`<li><span class="id">${esc(t.TaskID)}</span><span>${esc(t.Title)}</span><span class="late">متأخرة ${t.late} يوم</span></li>`).join('')}</ul></div>`; }).join('');
+  const sel=bulk.groups.filter(g=>bulk.picked.has(g.assignee)), nT=sel.reduce((s,g)=>s+g.tasks.length,0);
+  $('#bulkSendLbl').textContent=`إرسال ${sel.length} ${sel.length===1?'رسالة':'رسائل'}`;
+  $('#bulkSend').disabled=!sel.length;
+  $('#bulkFoot').textContent=sel.length?`سيُرسل ${sel.length} بريد يغطي ${nT} مهمة · الرد يصل إليك`:'اختر مستلمًا واحدًا على الأقل';
+}
+function closeBulk(){ $('#bulk').hidden=true; document.body.style.overflow=''; }
+async function sendBulk(){
+  const names=[...bulk.picked]; if(!names.length) return;
+  if(!confirm(`إرسال ${names.length} رسالة تذكير بالمهام المتأخرة؟`)) return;
+  $('#bulkSend').disabled=true; busy(true);
+  try{
+    const r=await gsRun('apiSendBulkReminder',{assignees:names, notes:$('#bulkNotes').value, ccMe:$('#bulkCc').checked});
+    applyData(await api.load()); renderAll();
+    const sent=r.sent||[], sk=r.skipped||[];
+    $('#bulkRes').hidden=false;
+    $('#bulkRes').innerHTML=`<b style="color:var(--ok)">✓ أُرسلت ${sent.length} رسالة</b>${sent.length?' — '+sent.map(x=>`${esc(x.assignee)} (${x.tasks})`).join('، '):''}`+
+      (sk.length?`<br><b style="color:var(--warn)">لم تُرسل ${sk.length}:</b> `+sk.map(x=>`${esc(x.assignee)} — ${esc(x.reason)}`).join('، '):'');
+    $('#bulkList').innerHTML=''; $('#bulkSum').innerHTML=''; $('#bulkFoot').textContent='تم · Done';
+    toast(`تم إرسال ${sent.length} رسالة تذكير ✓`, false);
+  }catch(e){ toast('تعذّر الإرسال: '+e.message,true); $('#bulkSend').disabled=false; }
+  finally{ busy(false); }
+}
+
 /* ---------- Register / edit form ---------- */
 function newForm(){
   const f=$('#taskForm'); f.reset();
@@ -1249,6 +1332,7 @@ function renderTeam(){
 
 /* ---------- Render all ---------- */
 function renderAll(){
+  updateBulkCount();
   renderTasks(); renderTeam();
   if($('#view-dashboard').classList.contains('active')) renderDashboard();
   if($('#view-summary').classList.contains('active')) renderSummary();
@@ -1308,6 +1392,7 @@ function init(){
   const drillFrom=el=>openDrill(el.dataset.drill, el.dataset.scope, el.dataset.key, el.dataset.val);
   document.addEventListener('click',e=>{ const d=e.target.closest('[data-drill]'); if(d){ e.preventDefault(); drillFrom(d); } });
   document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && !$('#bulk').hidden){ closeBulk(); return; }
     if(e.key==='Escape' && !$('#remind').hidden){ closeRemind(); return; }
     if(e.key==='Escape' && !$('#drill').hidden){ closeDrill(); return; }
     const d=e.target.closest && e.target.closest('[data-drill]');
@@ -1322,6 +1407,14 @@ function init(){
   $('#remindClose').addEventListener('click',closeRemind); $('#remindCancel').addEventListener('click',closeRemind);
   $('#remind').addEventListener('click',e=>{ if(e.target.id==='remind') closeRemind(); });
   $('#remindSend').addEventListener('click',sendRemind);
+  // bulk overdue reminder
+  $('#btnBulkRemind').addEventListener('click',openBulk);
+  $('#bulkClose').addEventListener('click',closeBulk); $('#bulkCancel').addEventListener('click',closeBulk);
+  $('#bulk').addEventListener('click',e=>{ if(e.target.id==='bulk') closeBulk(); });
+  $('#bulkList').addEventListener('change',e=>{ const c=e.target.closest('[data-bk]'); if(!c) return; const g=bulk.groups[+c.dataset.bk]; c.checked?bulk.picked.add(g.assignee):bulk.picked.delete(g.assignee); renderBulk(); });
+  $('#bulkAll').addEventListener('click',()=>{ bulk.picked=new Set(bulk.groups.filter(g=>g.email).map(g=>g.assignee)); renderBulk(); });
+  $('#bulkNone').addEventListener('click',()=>{ bulk.picked=new Set(); renderBulk(); });
+  $('#bulkSend').addEventListener('click',sendBulk);
   $('#remindNotes').addEventListener('input',e=>{ $('#remindLen').textContent=e.target.value.length; });
   $('#remindNotes').addEventListener('keydown',e=>{ if(e.key==='Enter' && (e.ctrlKey||e.metaKey)) sendRemind(); });
   $('#drill').addEventListener('click',e=>{ if(e.target.id==='drill') closeDrill(); });

@@ -1,6 +1,6 @@
 /**
  * =====================================================================
- *  IT Task List Management · إدارة مهام تقنية المعلومات — v3.7
+ *  IT Task List Management · إدارة مهام تقنية المعلومات — v3.8
  *  Sulaiman Al Rajhi University · ICTD · IT Operations Center (ITOC)
  *  Built on: SRU Secure Access Kit v1.4 · Look: SRU Brand Kit (linked from ictsru.github.io/brand)
  * ---------------------------------------------------------------------
@@ -20,7 +20,7 @@
 /* ▼▼▼ CONFIG — Secure Access Kit ▼▼▼ */
 const APP_NAME       = 'إدارة مهام تقنية المعلومات';
 const APP_NAME_EN    = 'IT Task List Management';
-const APP_VERSION    = '3.7';
+const APP_VERSION    = '3.8';
 const ALLOWED_DOMAIN = 'sr.edu.sa';
 const FAVICON_URL    = 'https://ictsru.github.io/ITOC/assets/itoc-logo.png';
 
@@ -217,6 +217,117 @@ function apiSendReminder(taskId, opts) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ============ Bulk reminder for overdue tasks (v3.8, admins only) ============ */
+
+/** Overdue open tasks grouped by assignee: [{assignee, email, tasks:[…]}] + tasks without an assignee. */
+function overdueGroups_() {
+  const today = Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd');
+  const od = readAll_(SHEET_TASKS, TASK_HEADERS).filter(function (t) { return OPEN_EXCLUDE.indexOf(t.Status) < 0 && t.DueDate && t.DueDate < today; });
+  const by = {}, noAssignee = [];
+  od.forEach(function (t) {
+    if (!t.AssignedTo) { noAssignee.push(t.TaskID); return; }
+    (by[t.AssignedTo] = by[t.AssignedTo] || []).push(t);
+  });
+  const groups = Object.keys(by).map(function (name) {
+    const tasks = by[name].sort(function (a, b) { return a.DueDate.localeCompare(b.DueDate); }).map(function (t) {
+      const f = reminderFacts_(t);
+      return { TaskID: t.TaskID, Title: t.Title, DueDate: t.DueDate, late: f.late, priority: f.priority, status: f.status, Progress: t.Progress || '0', LastReminderAt: t.LastReminderAt || '' };
+    });
+    return { assignee: name, email: assigneeEmail_(name), tasks: tasks };
+  }).sort(function (a, b) { return b.tasks.length - a.tasks.length || a.assignee.localeCompare(b.assignee); });
+  return { groups: groups, noAssignee: noAssignee, today: today };
+}
+
+function apiPreviewBulkReminder() {
+  requireRole_('admin');
+  const g = overdueGroups_();
+  return { ok: true, groups: g.groups, noAssignee: g.noAssignee };
+}
+
+/** opts = {assignees:[names], notes, ccMe}. One e-mail per assignee listing all of his/her overdue tasks. */
+function apiSendBulkReminder(opts) {
+  const me = requireRole_('admin');
+  opts = opts || {};
+  const wanted = (opts.assignees || []).map(String);
+  if (!wanted.length) throw new Error('اختر مستلمًا واحدًا على الأقل · Select at least one assignee');
+  const notes = String(opts.notes || '').trim().slice(0, REMINDER_NOTES_MAX);
+  const appUrl = ScriptApp.getService().getUrl() || '';
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const g = overdueGroups_();
+    const sh = sheet_(SHEET_TASKS, TASK_HEADERS);
+    const col = function (h) { return TASK_HEADERS.indexOf(h) + 1; };
+    const sent = [], skipped = [];
+    let quotaLeft = 9999;
+    try { quotaLeft = MailApp.getRemainingDailyQuota(); } catch (e) {}
+    g.groups.filter(function (x) { return wanted.indexOf(x.assignee) !== -1; }).forEach(function (grp) {
+      if (!grp.email) { skipped.push({ assignee: grp.assignee, reason: 'لا يوجد بريد' }); return; }
+      // tasks reminded in the last few minutes are left out (prevents double sends)
+      const tasks = grp.tasks.filter(function (t) {
+        if (!t.LastReminderAt) return true;
+        const mins = (Date.now() - new Date(t.LastReminderAt.replace(' ', 'T') + ':00+03:00').getTime()) / 60000;
+        return !(mins >= 0 && mins < REMINDER_COOLDOWN_MIN);
+      });
+      if (!tasks.length) { skipped.push({ assignee: grp.assignee, reason: 'أُرسل تذكير قبل قليل' }); return; }
+      if (quotaLeft < 1) { skipped.push({ assignee: grp.assignee, reason: 'انتهت حصة البريد اليومية' }); return; }
+      const mail = {
+        to: grp.email,
+        subject: 'تذكير بالمهام المتأخرة · Overdue tasks — ' + tasks.length + (tasks.length === 1 ? ' مهمة' : ' مهام'),
+        htmlBody: bulkReminderHtml_(grp.assignee, tasks, me, notes, appUrl),
+        body: bulkReminderText_(grp.assignee, tasks, me, notes, appUrl),
+        name: REMINDER_SENDER_NAME,
+        replyTo: me.email
+      };
+      if (opts.ccMe && me.email !== grp.email) mail.cc = me.email;
+      try { MailApp.sendEmail(mail); quotaLeft--; }
+      catch (e) { skipped.push({ assignee: grp.assignee, reason: String(e.message || e) }); return; }
+      const now = stamp_();
+      tasks.forEach(function (t) {
+        const idx = findRow_(sh, TASK_HEADERS.indexOf('TaskID'), t.TaskID);
+        if (idx < 0) return;
+        const count = (parseInt(sh.getRange(idx, col('ReminderCount')).getValue(), 10) || 0) + 1;
+        sh.getRange(idx, col('LastReminderAt')).setNumberFormat('@').setValue(now);
+        sh.getRange(idx, col('LastReminderBy')).setValue(me.name || me.email);
+        sh.getRange(idx, col('ReminderCount')).setValue(count);
+        appendTaskLog_(t.TaskID, me.name, 'تذكير جماعي بالمتأخرة إلى ' + grp.assignee + (notes ? ' — ملاحظات: ' + notes.replace(/\s+/g, ' ').slice(0, 200) : ''), me.email);
+      });
+      audit_('sendBulkReminder', grp.assignee, 'to ' + grp.email + ' · ' + tasks.length + ' task(s): ' + tasks.map(function (t) { return t.TaskID; }).join(', ') + (mail.cc ? ' · cc ' + mail.cc : ''), me.email);
+      sent.push({ assignee: grp.assignee, email: grp.email, tasks: tasks.length });
+    });
+    return { ok: true, sent: sent, skipped: skipped };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function bulkReminderHtml_(name, tasks, me, notes, appUrl) {
+  const th = function (x) { return '<th style="padding:7px 8px;text-align:right;color:#3a1464;background:#f0ebf8;font-size:12px">' + x + '</th>'; };
+  const td = function (x, st) { return '<td style="padding:7px 8px;border-top:1px solid #e4dcef;font-size:13px;' + (st || '') + '">' + x + '</td>'; };
+  return '<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;max-width:680px;border:1px solid #e4dcef;border-top:4px solid #b42318;border-radius:6px;overflow:hidden">' +
+    '<div style="background:#3a1464;color:#fff;padding:14px 18px;font-size:16px;font-weight:bold">⏰ تذكير بالمهام المتأخرة · Overdue tasks</div>' +
+    '<div style="padding:16px 18px">' +
+    '<p style="margin:0 0 10px">مرحباً ' + esc_(name) + '،</p>' +
+    '<p style="margin:0 0 12px">يذكّرك <b>' + esc_(me.name || me.email) + '</b> بأن لديك <b style="color:#b42318">' + tasks.length + '</b> ' + (tasks.length === 1 ? 'مهمة متأخرة' : 'مهام متأخرة') + ' عن موعد الاستحقاق:</p>' +
+    '<table style="border-collapse:collapse;width:100%"><tr>' + th('الرقم') + th('المهمة') + th('الاستحقاق') + th('التأخير') + th('الأولوية') + th('الإنجاز') + '</tr>' +
+    tasks.map(function (t) {
+      return '<tr>' + td('<span dir="ltr">' + esc_(t.TaskID) + '</span>', 'color:#6b5a80;white-space:nowrap') + td('<b>' + esc_(t.Title) + '</b>') +
+        td('<span dir="ltr">' + esc_(t.DueDate) + '</span>', 'white-space:nowrap') + td(t.late + ' يوم', 'color:#b42318;font-weight:bold;white-space:nowrap') +
+        td(esc_(t.priority || '—')) + td(esc_(t.Progress) + '%') + '</tr>';
+    }).join('') + '</table>' +
+    (notes ? '<div style="margin:14px 0 0;padding:12px 14px;border-right:4px solid #0a6eaa;background:#e6f3fa;border-radius:4px"><div style="font-size:12px;color:#0a6eaa;font-weight:bold;margin-bottom:4px">ملاحظات · Notes</div>' + esc_(notes).replace(/\n/g, '<br>') + '</div>' : '') +
+    '<p style="margin:14px 0 0">نرجو تحديث حالة هذه المهام ونسبة إنجازها، أو تعديل موعد الاستحقاق بالتنسيق مع المسؤول.</p>' +
+    (appUrl ? '<p style="margin:14px 0 0"><a href="' + appUrl + '" style="background:#501e8c;color:#fff;text-decoration:none;padding:9px 16px;border-radius:4px;display:inline-block">فتح نظام إدارة المهام · Open the platform</a></p>' : '') +
+    '<p style="margin:14px 0 0;font-size:12px;color:#6b5a80">للرد اضغط «رد» وسيصل ردّك إلى ' + esc_(me.name || me.email) + ' · Reply goes to <span dir="ltr">' + esc_(me.email) + '</span></p>' +
+    '</div><div style="background:#f0ebf8;color:#6b5a80;font-size:11px;padding:8px 18px">رسالة من نظام إدارة مهام تقنية المعلومات — ITOC · جامعة سليمان الراجحي</div></div>';
+}
+
+function bulkReminderText_(name, tasks, me, notes, appUrl) {
+  return 'تذكير بالمهام المتأخرة · Overdue tasks\n\nمرحباً ' + name + '،\nيذكّرك ' + (me.name || me.email) + ' بأن لديك ' + tasks.length + ' مهام متأخرة:\n\n' +
+    tasks.map(function (t, i) { return (i + 1) + '. ' + t.Title + ' (' + t.TaskID + ') — الاستحقاق ' + t.DueDate + ' — متأخرة ' + t.late + ' يوم — ' + t.Progress + '%'; }).join('\n') + '\n' +
+    (notes ? '\nملاحظات:\n' + notes + '\n' : '') + (appUrl ? '\nفتح النظام: ' + appUrl + '\n' : '');
 }
 
 /** Assignee e-mail: Team tab (by name) → AllowedUsers name column. */

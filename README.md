@@ -1,4 +1,4 @@
-# إدارة مهام تقنية المعلومات · IT Task List Management — v3.7
+# إدارة مهام تقنية المعلومات · IT Task List Management — v3.8
 
 **Register, assign, track, and review departmental tasks** — Sulaiman Al Rajhi University · ICTD · IT Operations Center (ITOC)
 
@@ -94,6 +94,10 @@ No `setup` run is needed — the sheet structure did not change.
 | Recipient | E-mail from the `Team` tab (by name), else from `AllowedUsers` |
 | Limits | One reminder per task every 5 minutes; Google Workspace daily e-mail quota applies |
 | Trail | `LastReminderAt` / `LastReminderBy` / `ReminderCount` in `Tasks`, a line in the update log, `Audit` |
+
+## 2c. Bulk overdue reminder (v3.8)
+
+Task list ▸ **«تذكير جماعي للمتأخرة»** (admins only). A preview groups overdue open tasks by assignee; untick anyone you do not want to e-mail, add notes, optionally CC yourself, confirm. Each assignee receives **one** e-mail with all of his/her overdue tasks; replies go to you. Skipped: people without an e-mail, tasks reminded in the last 5 minutes, overdue tasks without an assignee.
 
 ## 3a. Access levels and the «الصلاحيات» panel (v3.6)
 
