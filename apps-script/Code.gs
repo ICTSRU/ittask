@@ -1,6 +1,6 @@
 /**
  * =====================================================================
- *  IT Task List Management · إدارة مهام تقنية المعلومات — v3.6
+ *  IT Task List Management · إدارة مهام تقنية المعلومات — v3.7
  *  Sulaiman Al Rajhi University · ICTD · IT Operations Center (ITOC)
  *  Built on: SRU Secure Access Kit v1.4 · Look: SRU Brand Kit (linked from ictsru.github.io/brand)
  * ---------------------------------------------------------------------
@@ -20,7 +20,7 @@
 /* ▼▼▼ CONFIG — Secure Access Kit ▼▼▼ */
 const APP_NAME       = 'إدارة مهام تقنية المعلومات';
 const APP_NAME_EN    = 'IT Task List Management';
-const APP_VERSION    = '3.6';
+const APP_VERSION    = '3.7';
 const ALLOWED_DOMAIN = 'sr.edu.sa';
 const FAVICON_URL    = 'https://ictsru.github.io/ITOC/assets/itoc-logo.png';
 
@@ -55,7 +55,12 @@ const TASK_HEADERS = ['TaskID','Title','Description','Sector','Category','Priori
   'AssignedTo','AssignedBy','StartDate','DueDate','Status','Progress','CompletedDate','Reviewer',
   'ReviewDate','ReviewResult','ReviewNotes','UpdateLog','CreatedAt','UpdatedAt','CreatedBy',
   'CategoryOther','SourceOther',          // v1.9: free text when «أخرى» is selected
-  'UpdatedBy'];                           // v3.0: signed-in e-mail of the last editor (set by the server)
+  'UpdatedBy',                            // v3.0: signed-in e-mail of the last editor (set by the server)
+  'LastReminderAt','LastReminderBy','ReminderCount'];  // v3.7: reminder e-mails (set by the server only)
+/* v3.7 — reminder e-mail to the assignee */
+const REMINDER_COOLDOWN_MIN = 5;          // same task: at most one reminder every N minutes (prevents double sends)
+const REMINDER_NOTES_MAX    = 1000;       // characters
+const REMINDER_SENDER_NAME  = 'ITOC — نظام إدارة المهام · IT Task List';
 const TEAM_HEADERS  = ['MemberID','Name','Role','Sector','Email','Active','Mobile','Extension'];
 const AUDIT_HEADERS = ['Timestamp','Action','RecordID','Summary','By'];
 /* v3.4 — task attachments */
@@ -157,6 +162,113 @@ function apiDeleteTask(id) {
     audit_('deleteTask', id, removed ? removed + ' attachment(s) moved to Drive trash' : '', email);
     return { ok: true };
   });
+}
+
+/* ===================== Reminder e-mail (v3.7) ===================== */
+
+/** E-mail a reminder about one task to its assignee. opts = {notes, ccMe}. Editors and admins. */
+function apiSendReminder(taskId, opts) {
+  const me = requireRole_('editor');
+  opts = opts || {};
+  taskId = String(taskId || '');
+  const notes = String(opts.notes || '').trim().slice(0, REMINDER_NOTES_MAX);
+  const t = readAll_(SHEET_TASKS, TASK_HEADERS).filter(function (x) { return x.TaskID === taskId; })[0];
+  if (!t) throw new Error('المهمة غير موجودة · Task not found');
+  if (OPEN_EXCLUDE.indexOf(t.Status) !== -1) throw new Error('المهمة مغلقة (مكتملة أو ملغاة) — لا يُرسل لها تذكير · Task is closed');
+  if (!t.AssignedTo) throw new Error('لا يوجد مُسند إليه لهذه المهمة · No assignee');
+  const to = assigneeEmail_(t.AssignedTo);
+  if (!to) throw new Error('لا يوجد بريد إلكتروني لـ «' + t.AssignedTo + '» — أضفه في تبويب «فريق العمل» · No e-mail for the assignee');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = sheet_(SHEET_TASKS, TASK_HEADERS);
+    const idx = findRow_(sh, TASK_HEADERS.indexOf('TaskID'), taskId);
+    const col = function (h) { return TASK_HEADERS.indexOf(h) + 1; };
+    const last = String(sh.getRange(idx, col('LastReminderAt')).getDisplayValue() || '');
+    if (last) {
+      const lastMs = new Date(last.replace(' ', 'T') + ':00+03:00').getTime();
+      const mins = (Date.now() - lastMs) / 60000;
+      if (mins >= 0 && mins < REMINDER_COOLDOWN_MIN)
+        throw new Error('أُرسل تذكير لهذه المهمة قبل ' + Math.max(1, Math.round(mins)) + ' دقيقة — حاول بعد ' + REMINDER_COOLDOWN_MIN + ' دقائق · A reminder was just sent');
+    }
+
+    const appUrl = ScriptApp.getService().getUrl() || '';
+    const cc = opts.ccMe && me.email && me.email !== to ? me.email : '';
+    const mail = {
+      to: to,
+      subject: 'تذكير بمهمة · Task reminder — ' + t.Title + ' (' + t.TaskID + ')',
+      htmlBody: reminderHtml_(t, me, notes, appUrl),
+      body: reminderText_(t, me, notes, appUrl),
+      name: REMINDER_SENDER_NAME,
+      replyTo: me.email
+    };
+    if (cc) mail.cc = cc;
+    MailApp.sendEmail(mail);
+
+    const now = stamp_();
+    const count = (parseInt(sh.getRange(idx, col('ReminderCount')).getValue(), 10) || 0) + 1;
+    sh.getRange(idx, col('LastReminderAt')).setNumberFormat('@').setValue(now);
+    sh.getRange(idx, col('LastReminderBy')).setValue(me.name || me.email);
+    sh.getRange(idx, col('ReminderCount')).setValue(count);
+    appendTaskLog_(taskId, me.name, 'تذكير بالبريد إلى ' + t.AssignedTo + (notes ? ' — ملاحظات: ' + notes.replace(/\s+/g, ' ').slice(0, 200) : ''), me.email);
+    audit_('sendReminder', taskId, 'to ' + to + (cc ? ' · cc ' + cc : '') + (notes ? ' · with notes' : ''), me.email);
+    return { ok: true, to: to, at: now, count: count };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Assignee e-mail: Team tab (by name) → AllowedUsers name column. */
+function assigneeEmail_(name) {
+  const n = String(name || '').trim().toLowerCase();
+  const ok = function (e) { e = String(e || '').trim().toLowerCase(); return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) ? e : ''; };
+  const m = readAll_(SHEET_TEAM, TEAM_HEADERS).filter(function (x) { return String(x.Name).trim().toLowerCase() === n && x.Active !== 'No'; })[0];
+  if (m && ok(m.Email)) return ok(m.Email);
+  try {
+    const sh = accessSheet_(false);
+    if (sh && sh.getLastRow() > 1) {
+      const r = sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues()
+        .filter(function (x) { return String(x[1]).trim().toLowerCase() === n && (x[3] === true || String(x[3]).toUpperCase() === 'TRUE'); })[0];
+      if (r && ok(r[0])) return ok(r[0]);
+    }
+  } catch (e) { /* ignore */ }
+  return '';
+}
+
+function reminderFacts_(t) {
+  const today = Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd');
+  const late = t.DueDate && t.DueDate < today ? Math.round((new Date(today) - new Date(t.DueDate)) / 864e5) : 0;
+  const st = { new: 'جديدة', assigned: 'مُسندة', in_progress: 'قيد التنفيذ', on_hold: 'معلّقة', under_review: 'قيد المراجعة' }[t.Status] || t.Status;
+  const pr = { critical: 'حرجة', high: 'عالية', medium: 'متوسطة', low: 'منخفضة' }[t.Priority] || t.Priority;
+  return { late: late, status: st, priority: pr };
+}
+
+function reminderHtml_(t, me, notes, appUrl) {
+  const f = reminderFacts_(t);
+  const row = function (k, v) { return '<tr><td style="padding:6px 10px;color:#6b5a80;white-space:nowrap">' + k + '</td><td style="padding:6px 10px;color:#241436"><b>' + v + '</b></td></tr>'; };
+  return '<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;max-width:620px;border:1px solid #e4dcef;border-top:4px solid #501e8c;border-radius:6px;overflow:hidden">' +
+    '<div style="background:#3a1464;color:#fff;padding:14px 18px;font-size:16px;font-weight:bold">🔔 تذكير بمهمة · Task reminder</div>' +
+    '<div style="padding:16px 18px">' +
+    '<p style="margin:0 0 10px">مرحباً ' + esc_(t.AssignedTo) + '،</p>' +
+    '<p style="margin:0 0 12px">يذكّرك <b>' + esc_(me.name || me.email) + '</b> بالمهمة التالية المسندة إليك:</p>' +
+    '<table style="border-collapse:collapse;font-size:14px;width:100%;background:#f7f5fb;border-radius:4px">' +
+    row('المهمة', esc_(t.Title)) + row('الرقم', '<span dir="ltr">' + esc_(t.TaskID) + '</span>') +
+    row('الاستحقاق', '<span dir="ltr">' + esc_(t.DueDate || '—') + '</span>' + (f.late ? ' <span style="color:#b42318">(متأخرة ' + f.late + ' يوم)</span>' : '')) +
+    row('الأولوية', esc_(f.priority || '—')) + row('الحالة', esc_(f.status || '—')) + row('نسبة الإنجاز', esc_(t.Progress || '0') + '%') +
+    '</table>' +
+    (notes ? '<div style="margin:14px 0 0;padding:12px 14px;border-right:4px solid #0a6eaa;background:#e6f3fa;border-radius:4px"><div style="font-size:12px;color:#0a6eaa;font-weight:bold;margin-bottom:4px">ملاحظات · Notes</div>' + esc_(notes).replace(/\n/g, '<br>') + '</div>' : '') +
+    (appUrl ? '<p style="margin:16px 0 0"><a href="' + appUrl + '" style="background:#501e8c;color:#fff;text-decoration:none;padding:9px 16px;border-radius:4px;display:inline-block">فتح نظام إدارة المهام · Open the platform</a></p>' : '') +
+    '<p style="margin:14px 0 0;font-size:12px;color:#6b5a80">للرد اضغط «رد» وسيصل ردّك إلى ' + esc_(me.name || me.email) + ' · Reply goes to <span dir="ltr">' + esc_(me.email) + '</span></p>' +
+    '</div><div style="background:#f0ebf8;color:#6b5a80;font-size:11px;padding:8px 18px">رسالة من نظام إدارة مهام تقنية المعلومات — ITOC · جامعة سليمان الراجحي</div></div>';
+}
+
+function reminderText_(t, me, notes, appUrl) {
+  const f = reminderFacts_(t);
+  return 'تذكير بمهمة · Task reminder\n\nمرحباً ' + t.AssignedTo + '،\nيذكّرك ' + (me.name || me.email) + ' بالمهمة التالية:\n\n' +
+    'المهمة: ' + t.Title + '\nالرقم: ' + t.TaskID + '\nالاستحقاق: ' + (t.DueDate || '—') + (f.late ? ' (متأخرة ' + f.late + ' يوم)' : '') +
+    '\nالأولوية: ' + f.priority + '\nالحالة: ' + f.status + '\nنسبة الإنجاز: ' + (t.Progress || '0') + '%\n' +
+    (notes ? '\nملاحظات:\n' + notes + '\n' : '') + (appUrl ? '\nفتح النظام: ' + appUrl + '\n' : '');
 }
 
 /* ========================= Attachments (v3.4) ========================= */
@@ -411,12 +523,14 @@ function saveTask_(t, me) {
   if (rowIdx < 0) {
     t.CreatedAt = now;
     t.CreatedBy = me.name;                               // creator = signed-in user
+    t.LastReminderAt = ''; t.LastReminderBy = ''; t.ReminderCount = '';
     sh.appendRow(TASK_HEADERS.map(function (h) { return clean_(t[h]); }));
     audit_('createTask', t.TaskID, t.Title, me.email);
   } else {
     const existing = sh.getRange(rowIdx, 1, 1, TASK_HEADERS.length).getValues()[0];
     const merged = TASK_HEADERS.map(function (h, i) {
       if (h === 'CreatedAt' || h === 'CreatedBy') return existing[i] || clean_(t[h]);
+      if (h === 'LastReminderAt' || h === 'LastReminderBy' || h === 'ReminderCount') return existing[i];   // only apiSendReminder writes these
       return t.hasOwnProperty(h) ? clean_(t[h]) : existing[i];
     });
     sh.getRange(rowIdx, 1, 1, TASK_HEADERS.length).setValues([merged]);

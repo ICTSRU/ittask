@@ -1,4 +1,4 @@
-# إدارة مهام تقنية المعلومات · IT Task List Management — v3.6
+# إدارة مهام تقنية المعلومات · IT Task List Management — v3.7
 
 **Register, assign, track, and review departmental tasks** — Sulaiman Al Rajhi University · ICTD · IT Operations Center (ITOC)
 
@@ -82,6 +82,18 @@ No `setup` run is needed — the sheet structure did not change.
 | Delete | Uploader or admin; file goes to Drive trash (30 days). Deleting a task trashes its attachments |
 | Trail | Each upload/deletion is written to the task's update log and `Audit` |
 | First time | Apps Script editor ▸ select **`setupAttachments`** ▸ **Run** ▸ allow Google Drive access (or sheet menu ▸ «تفعيل المرفقات وصلاحية Drive») |
+
+## 2b. Reminder e-mail to the assignee (v3.7)
+
+| Item | Detail |
+|---|---|
+| Where | 🔔 in the task list row and «إرسال تذكير» in the task form (open tasks with an assignee) |
+| Who | Editors and admins (viewers cannot send) |
+| Content | Task, ID, due date (days late), priority, status, progress + optional notes (≤ 1,000 chars); link to the platform |
+| Sender | Sent by the platform account with the name «ITOC — نظام إدارة المهام»; **replies go to the person who sent the reminder**; optional CC to yourself |
+| Recipient | E-mail from the `Team` tab (by name), else from `AllowedUsers` |
+| Limits | One reminder per task every 5 minutes; Google Workspace daily e-mail quota applies |
+| Trail | `LastReminderAt` / `LastReminderBy` / `ReminderCount` in `Tasks`, a line in the update log, `Audit` |
 
 ## 3a. Access levels and the «الصلاحيات» panel (v3.6)
 

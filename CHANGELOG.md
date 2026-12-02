@@ -2,6 +2,14 @@
 
 All notable changes to this project are recorded here. Versions use one digit after the decimal point (… v1.8, v1.9, v2.0).
 
+## [v3.7] — 2026-12-02
+### Added
+- **Reminder e-mail to the assignee, per task.** 🔔 button on every open task with an assignee (task list row and task form). It opens a window showing the recipient (name + e-mail), due date / days late, status, priority and progress, with an optional **notes** box (up to 1,000 characters) that is added to the e-mail, and a «إرسال نسخة إليّ · CC me» option.
+- E-mail: bilingual RTL HTML + plain text; subject «تذكير بمهمة · Task reminder — {title} ({ID})»; sender name «ITOC — نظام إدارة المهام»; **Reply-To = the person who sent the reminder**; button to open the platform.
+- Server call `apiSendReminder` (editors and admins; viewers refused). Recipient e-mail comes from the `Team` tab, then the `AllowedUsers` name column. Closed tasks (completed/cancelled) and tasks without an assignee are refused; one reminder per task every 5 minutes (prevents double sends).
+- New server-owned columns in `Tasks`: `LastReminderAt`, `LastReminderBy`, `ReminderCount` (added automatically). The bell shows the count; its tooltip and the window show the last reminder.
+- Each reminder adds a line to the task's update log («تذكير بالبريد إلى …» with the notes) and to `Audit` (`sendReminder`, recipient, CC).
+
 ## [v3.6] — 2026-11-15
 ### Added
 - **Access levels** (column `role` in `AllowedUsers`), enforced on the server for every call and reflected on screen:
