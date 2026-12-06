@@ -303,7 +303,7 @@ a.drill-num:hover,a.drill-num:focus-visible{color:var(--purple);border-bottom-st
     <div class="chips">
       <span class="conn live" id="connChip" title="مسجّل الدخول بحساب الجامعة"><span class="dot"></span><span id="connText" class="en"><?= userEmail ?></span></span>
       <span class="role-chip" id="roleChip" title="صلاحيتك · Your access level">—</span>
-      <span class="ver">الإصدار <span class="en" id="verLabel">v4.0</span></span>
+      <span class="ver">الإصدار <span class="en" id="verLabel">v4.1</span></span>
     </div>
   </div>
 </div>
@@ -548,11 +548,11 @@ a.drill-num:hover,a.drill-num:focus-visible{color:var(--purple);border-bottom-st
 
 <footer class="sru-footer sru-tech-bg-dark"><div class="in">
   <div class="sru-support"><b>For Support:</b> Dial <span class="star" aria-label="star">*</span> <span class="or">or</span> Send email to: <a href="mailto:servicedesk@sr.edu.sa">servicedesk@sr.edu.sa</a></div>
-  <div class="ftr-note">© جامعة سليمان الراجحي — الإدارة التنفيذية للاتصالات وتقنية المعلومات · نظام إدارة المهام <span class="en">v4.0</span></div>
+  <div class="ftr-note">© جامعة سليمان الراجحي — الإدارة التنفيذية للاتصالات وتقنية المعلومات · نظام إدارة المهام <span class="en">v4.1</span></div>
   <a class="sru-itoc" href="https://ictsru.github.io/ITOC/#forms" target="_blank" rel="noopener" title="ITOC — IT Operations Center"><img src="https://ictsru.github.io/brand/logos/itoc-logo.png" data-logo="itoc" alt="ITOC — IT Operations Center" onerror="(window.__logoFail&amp;&amp;__logoFail(this))||(this.dataset.fail=1)"></a>
 </div></footer>
 
-<div class="print-ver">نظام إدارة مهام تقنية المعلومات · <span class="en">v4.0</span> · ITOC — جامعة سليمان الراجحي</div>
+<div class="print-ver">نظام إدارة مهام تقنية المعلومات · <span class="en">v4.1</span> · ITOC — جامعة سليمان الراجحي</div>
 <div class="modal no-print" id="drill" hidden role="dialog" aria-modal="true" aria-labelledby="drillTitle">
   <div class="modal-box">
     <div class="modal-h">
@@ -618,13 +618,13 @@ a.drill-num:hover,a.drill-num:focus-visible{color:var(--purple);border-bottom-st
 <?!= include('Logos') ?>
 <script>
 /* =====================================================================
-   IT Task List Management — v4.0  (runs inside the Apps Script Web App)
+   IT Task List Management — v4.1  (runs inside the Apps Script Web App)
    Access: @sr.edu.sa accounts on the AllowedUsers list (SRU Secure Access Kit v1.4).
    Look:   SRU Brand Kit, linked from https://ictsru.github.io/brand (tech background, brand bar, footer, logos).
    Data arrives with the page (BOOT); every change goes through google.script.run,
    and the server re-checks the signed-in account on every call.
    ===================================================================== */
-const CONFIG = { VERSION: 'v4.0' };
+const CONFIG = { VERSION: 'v4.1' };
 const BOOT = <?!= dataJson ?>;
 const ME = (BOOT && BOOT.me) || { email: '', name: '', role: 'user' };
 

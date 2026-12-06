@@ -2,6 +2,14 @@
 
 All notable changes to this project are recorded here. Versions use one digit after the decimal point (… v1.8, v1.9, v2.0).
 
+## [v4.1] — 2026-12-06
+### Fixed
+- Upload error «You do not have permission to call DriveApp.Folder.createFolder» (seen by Mohamed Saleh). Cause: the platform account's Google authorization did not include **write** access to Google Drive (the consent was partial or had been withdrawn). Fix on the owner side: run `setupAttachments` once and grant **all** permissions.
+### Added
+- Clear Arabic message for users when Drive authorization is missing, instead of Google's technical text.
+- Automatic e-mail to the owner with the fix steps when this happens (at most once every 6 hours); `Audit` entry `driveAuthError` with the user and file.
+- `setupAttachments` now **proves write access** by creating and trashing a test folder, and shows «صلاحية Drive تعمل ✓»; it fails visibly if Drive write access is still missing. `Audit`: `driveAuthOk`.
+
 ## [v4.0] — 2026-12-02
 ### Changed
 - **Only admins («تحكم كامل») can change the due date of an existing task.** The server refuses a different due date from editors with «تغيير تاريخ الاستحقاق متاح لصلاحية «تحكم كامل» فقط»; in the form the field is locked for editors with the note «تغيير الاستحقاق للمسؤول فقط». Editors still set the due date when **creating** a task (required field). The due date can never be blanked.

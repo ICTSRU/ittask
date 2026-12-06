@@ -1,6 +1,6 @@
 /**
  * =====================================================================
- *  IT Task List Management · إدارة مهام تقنية المعلومات — v4.0
+ *  IT Task List Management · إدارة مهام تقنية المعلومات — v4.1
  *  Sulaiman Al Rajhi University · ICTD · IT Operations Center (ITOC)
  *  Built on: SRU Secure Access Kit v1.4 · Look: SRU Brand Kit (linked from ictsru.github.io/brand)
  * ---------------------------------------------------------------------
@@ -20,7 +20,7 @@
 /* ▼▼▼ CONFIG — Secure Access Kit ▼▼▼ */
 const APP_NAME       = 'إدارة مهام تقنية المعلومات';
 const APP_NAME_EN    = 'IT Task List Management';
-const APP_VERSION    = '4.0';
+const APP_VERSION    = '4.1';
 const ALLOWED_DOMAIN = 'sr.edu.sa';
 const FAVICON_URL    = 'https://ictsru.github.io/ITOC/assets/itoc-logo.png';
 
@@ -477,7 +477,9 @@ function apiUploadAttachment(taskId, file) {
 
   const me = whoAmI_(email);
   const mime = String(file.mime || '') || 'application/octet-stream';
-  const driveFile = taskFolder_(taskId).createFile(Utilities.newBlob(bytes, mime, name));
+  let driveFile;
+  try { driveFile = taskFolder_(taskId).createFile(Utilities.newBlob(bytes, mime, name)); }
+  catch (e) { throw driveError_(e, me, 'upload ' + taskId + ' · ' + name); }
   try { driveFile.setDescription('Task ' + taskId + ' · uploaded by ' + email + ' · ' + APP_NAME_EN); } catch (e) {}
 
   return withLock_(function () {
@@ -575,13 +577,49 @@ function safeFileName_(n) {
   return n || 'file';
 }
 
-/** Run once from the editor (Select function ▸ setupAttachments ▸ Run): allows Google Drive access and creates the folder + sheet. */
+/** v4.1 — Drive authorization problems: clear message for the user + throttled e-mail alert to the owner. */
+function isAuthError_(e) {
+  return /permission|authori[sz]ation|Required permissions|insufficient|access denied|ليس لديك إذن/i.test(String((e && e.message) || e));
+}
+function driveError_(e, me, what) {
+  if (!isAuthError_(e)) return e;
+  const msg = String((e && e.message) || e);
+  audit_('driveAuthError', what, msg.slice(0, 300), me && me.email);
+  try {
+    const cache = CacheService.getScriptCache();
+    if (!cache.get('drive_auth_alert')) {
+      cache.put('drive_auth_alert', '1', 6 * 3600);                 // at most one alert every 6 hours
+      const owner = String(OWNER_EMAILS[0] || '');
+      if (owner) MailApp.sendEmail({
+        to: owner, name: REMINDER_SENDER_NAME,
+        subject: '⚠ إجراء مطلوب: صلاحية Google Drive لمنصة إدارة المهام · Drive authorization needed',
+        htmlBody: '<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;max-width:620px;border:1px solid #e4dcef;border-top:4px solid #b42318;border-radius:6px;padding:16px 18px">' +
+          '<h3 style="margin:0 0 10px;color:#b42318">تعذّر رفع مرفق بسبب صلاحية Google Drive</h3>' +
+          '<p>حاول <b>' + esc_((me && (me.name || me.email)) || '—') + '</b> رفع مرفق، ورفضت Google الإنشاء في Drive لأن حساب المنصة لا يملك صلاحية التعديل في Drive حاليًا.</p>' +
+          '<p><b>الحل (دقيقة واحدة):</b></p><ol>' +
+          '<li>افتح ملف الشيت ← Extensions ← Apps Script.</li>' +
+          '<li>اختر الدالة <b dir="ltr">setupAttachments</b> ثم اضغط <b>Run</b>.</li>' +
+          '<li>في نافذة الصلاحيات اختر حسابك، ثم <b>حدّد جميع الصلاحيات (Select all)</b> وخصوصًا Google Drive، ثم <b>Continue / Allow</b>.</li>' +
+          '<li>انتظر رسالة «صلاحية Drive تعمل ✓» في الشيت.</li></ol>' +
+          '<p style="font-size:12px;color:#6b5a80">التفاصيل التقنية: <span dir="ltr">' + esc_(msg) + '</span></p></div>'
+      });
+    }
+  } catch (x) { /* alert is best-effort */ }
+  return new Error('تعذّر حفظ الملف: المنصة لا تملك صلاحية التعديل في Google Drive حاليًا. تم إبلاغ مسؤول المنصة لإعادة التفعيل — حاول لاحقًا. · Drive authorization missing (the platform owner has been notified)');
+}
+
+/** Run once from the editor (Select function ▸ setupAttachments ▸ Run): allows Google Drive access and creates the folder + sheet.
+ *  v4.1: also proves WRITE access by creating and trashing a test folder. */
 function setupAttachments() {
   sheet_(SHEET_FILES, FILE_HEADERS);
   const folder = attachRoot_();
-  const msg = 'مجلد المرفقات جاهز: ' + folder.getName() + '\n' + folder.getUrl();
+  const test = folder.createFolder('_permission-test_' + Date.now());   // fails here if Drive write access is missing
+  test.setTrashed(true);
+  CacheService.getScriptCache().remove('drive_auth_alert');
+  const msg = 'صلاحية Drive تعمل ✓ — مجلد المرفقات جاهز: ' + folder.getName() + '\n' + folder.getUrl();
   console.log(msg);
-  try { SpreadsheetApp.getActive().toast('مجلد المرفقات جاهز ✓', APP_NAME_EN, 8); } catch (e) {}
+  audit_('driveAuthOk', 'setupAttachments', folder.getId(), currentEmail_() || OWNER_EMAILS[0]);
+  try { SpreadsheetApp.getActive().toast('صلاحية Drive تعمل ✓ — يمكن رفع المرفقات الآن', APP_NAME_EN, 10); } catch (e) {}
   return folder.getUrl();
 }
 

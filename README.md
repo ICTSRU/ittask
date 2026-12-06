@@ -1,4 +1,4 @@
-# إدارة مهام تقنية المعلومات · IT Task List Management — v4.0
+# إدارة مهام تقنية المعلومات · IT Task List Management — v4.1
 
 **Register, assign, track, and review departmental tasks** — Sulaiman Al Rajhi University · ICTD · IT Operations Center (ITOC)
 
@@ -82,6 +82,7 @@ No `setup` run is needed — the sheet structure did not change.
 | Delete | Uploader or admin; file goes to Drive trash (30 days). Deleting a task trashes its attachments |
 | Trail | Each upload/deletion is written to the task's update log and `Audit` |
 | First time | Apps Script editor ▸ select **`setupAttachments`** ▸ **Run** ▸ allow Google Drive access (or sheet menu ▸ «تفعيل المرفقات وصلاحية Drive») |
+| If uploads fail with a Drive permission message | Run **`setupAttachments`** again and, on Google's consent screen, tick **Select all** (including Google Drive). It ends with «صلاحية Drive تعمل ✓». The owner is e-mailed automatically when this happens (v4.1) |
 
 ## 2b. Reminder e-mail to the assignee (v3.7)
 
